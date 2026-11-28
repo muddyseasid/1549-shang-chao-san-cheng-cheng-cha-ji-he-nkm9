@@ -10,6 +10,8 @@ from .basket_backtest import service as calibration_service
 from .store_mix import service as monitor_service
 from .bench_reweigh import service as dispatch_service
 from .weigh_journal import service as audit_service
+from .basket_dispatch import review as basket_review_service
+from .basket_dispatch.integrity import build_guarded_windows
 from .tare_versions import contracts as window_contract
 
 PRESET = Path(__file__).resolve().parents[2] / 'sample_data' / 'scale_slips_sample.json'
@@ -62,11 +64,14 @@ def rows_for(plan, scored, vectors):
         else:
             driver = ' · '.join(f'{amount:+.2f}' for amount in point.contributions)
         interval = ('–' if job.lower is None else f'{job.lower:.2f}–{job.upper:.2f}')
+        vector = vectors[job.key]
         order.append({'key': job.key, 'zone': job.cohort, 'estimate': job.estimate, 'interval': interval,
                       'state': job.state, 'cost': job.cost, 'reason': job.reason, 'evidence': job.summary,
                       'drivers': driver, 'missing': len(point.missing), 'hits': list(job.rule_hits),
-                      'measurements': dict(zip(('ticket_g', 'actual_g', 'tare_g', 'temp_c', 'bins', 'return_g'), point.input_values, strict=True)),
-                      'unmeasured': list(point.missing), 'operations': feature_service.business_factors(vectors[job.key])})
+                      'measurements': {**dict(zip(('ticket_g', 'actual_g', 'tare_g', 'temp_c', 'bins', 'return_g'), point.input_values, strict=True)),
+                                       'basket_id': getattr(vector, 'basket_id', None),
+                                       'basket_confirmed': getattr(vector, 'basket_confirmed', False)},
+                      'unmeasured': list(point.missing), 'operations': feature_service.business_factors(vector)})
     return order
 
 
@@ -86,7 +91,7 @@ class ShiftDossier:
         self.raw_forms = request
         self.calendar = replace(window_contract.WindowRule.standard(allow_censor=False),as_of=as_of)
         self.accepted = intake_service.load_samples(request,as_of)
-        self.history = cohort_service.build_windows(self.accepted.entries,self.calendar)
+        self.history = build_guarded_windows(self.accepted.entries,self.calendar)
         cohort_service.model_inputs(self.history)
         self.feature_stamp = feature_service.fit_features(self.history.train)
         self.prepared = feature_service.transform_windows(self.history,self.feature_stamp)
@@ -112,11 +117,12 @@ class ShiftDossier:
         return audit_service.close_batch(self.raw_forms,self.accepted,self.history,plan,self.feature_stamp.fingerprint,self.forecaster.name,mode)
 
 
-def execute(documents, capacity=12, mode='balanced', *, as_of=96):
+def execute(documents, capacity=12, mode='balanced', *, as_of=96, started_keys=()):
     if type(as_of) is not int or as_of not in range(91,3651):
         raise ValueError('截至工日超出当前排班表')
     if not isinstance(documents,(tuple,list)) or not 1<=len(documents)<=2500:
         raise ValueError('需要 1 至 2500 份可识别单据')
+    started = tuple(started_keys)
     dossier = ShiftDossier(documents,as_of)
     fitted_calibration, estimates = dossier.grading()
     evaluated, checked_live, drift = dossier.verification(estimates,fitted_calibration)
@@ -141,6 +147,7 @@ def execute(documents, capacity=12, mode='balanced', *, as_of=96):
     sector = calibration_service.sector_replay(evaluated, 0.6)
     operating_shift = monitor_service.shop_floor_shift(features.train, features.live)
     field_evidence = audit_service.sign_field_evidence(row_list, allocation)
+    basket_voucher = basket_review_service.basket_review(row_list, allocation.capacity, started_keys=started)
     features_glance = feature_service.feature_evidence(state) + feature_service.measure_review(features)
     weight_rows = [{'量测': key, '取值': value} for key, value in kernel.evidence]
     ignored = [issue.evidence() for issue in intake.issues]
@@ -173,6 +180,7 @@ def execute(documents, capacity=12, mode='balanced', *, as_of=96):
               'policy_hash': closed.policy_hash, 'feature_stamp': state.fingerprint,
               'model': kernel.name, 'run_id': closed.stamp, 'object_name': DISPLAY['object_name'],
               'unit': DISPLAY['unit'], 'sections': details, 'flow_counts': list(states.items()),
+              'basket_voucher': serialize_basket_voucher(basket_voucher),
               'measures': {'ticket_g': ('标签重量', 'g'),
  'actual_g': ('抽秤实际', 'g'),
  'tare_g': ('扣皮重量', 'g'),
@@ -185,3 +193,19 @@ def execute(documents, capacity=12, mode='balanced', *, as_of=96):
 def preview(capacity=12, mode='balanced'):
     fixture = open_fixture()
     return execute(fixture['records'], capacity, mode, as_of=fixture['as_of'])
+
+
+def serialize_basket_voucher(voucher):
+    if voucher is None:
+        return None
+    return {
+        'run_id': voucher.run_id,
+        'capacity': voucher.capacity,
+        'seats_used': voucher.seats_used,
+        'balance': voucher.balance,
+        'orders': [{'order_id': o.order_id, '实称篮': o.basket_id, '作业区': o.cohort,
+                    '工位占用': o.seat_cost, '主查签': o.lead_key, '合查签': list(o.joint_keys),
+                    '已开工': o.started, '冻结': o.blocked, '说明': o.note} for o in voucher.orders],
+        'tickets': basket_review_service.voucher_evidence(voucher),
+        'isolated': [{'单号': key, '原因': reason} for key, reason in voucher.isolated],
+    }

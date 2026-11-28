@@ -37,6 +37,8 @@ class FeatureVector:
     outcome: float | None
     observed: bool
     input_values: tuple[float, ...]
+    basket_id: str | None = None
+    basket_confirmed: bool = False
 
 
 @dataclass(frozen=True, slots=True)

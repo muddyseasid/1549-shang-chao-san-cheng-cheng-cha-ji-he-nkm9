@@ -37,6 +37,23 @@ def row_label(form, name):
     raise MeasureIssue(name,'TEXT_REQUIRED')
 
 
+def optional_basket(form):
+    raw = form.get('basket_id')
+    confirmed = form.get('basket_confirmed', False)
+    if type(confirmed) is not bool:
+        raise MeasureIssue('basket_confirmed', 'BASKET_FLAG_INVALID')
+    if raw in (None, ''):
+        if confirmed:
+            raise MeasureIssue('basket_confirmed', 'BASKET_FLAG_REQUIRES_ID')
+        return None, False
+    if not isinstance(raw, str):
+        raise MeasureIssue('basket_id', 'BASKET_ID_INVALID')
+    basket_id = normalize('NFKC', raw).strip()
+    if not basket_id or len(basket_id) > 64 or not basket_id.isprintable():
+        raise MeasureIssue('basket_id', 'BASKET_ID_INVALID')
+    return basket_id, confirmed
+
+
 def read_assay(document):
     if not isinstance(document,Mapping):
         raise MeasureIssue('row','OBJECT_REQUIRED')
@@ -59,10 +76,12 @@ def read_assay(document):
         raise MeasureIssue('observed','INVALID_CENSOR_MARKER')
     readings={name:None if row.get(name) in ('',None) else number(row[name],name,lo,hi)
               for name,(_,_,lo,hi) in FIELDS.items()}
-    
+
     if len([valid for valid in readings.values() if valid is not None])<4:
         raise MeasureIssue('measurements','TOO_FEW_MEASURES')
-    return WeighttallyRecord(row_label(row,'key'),row_label(row,'cohort'),day,receipt,revision,end,grade,observed,**readings)
+    basket_id, basket_confirmed = optional_basket(row)
+    return WeighttallyRecord(row_label(row,'key'),row_label(row,'cohort'),day,receipt,revision,end,grade,observed,
+                             **readings,basket_id=basket_id,basket_confirmed=basket_confirmed)
 
 
 def load_samples(batch, as_of):

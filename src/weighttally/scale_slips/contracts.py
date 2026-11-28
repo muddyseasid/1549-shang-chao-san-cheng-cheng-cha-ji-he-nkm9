@@ -32,10 +32,12 @@ class WeighttallyRecord:
     temp_c: float | None
     bins: float | None
     return_g: float | None
+    basket_id: str | None = None
+    basket_confirmed: bool = False
 
     def signature(self):
         return (self.key, self.cohort, self.day, self.revision, self.result_day, self.outcome, self.observed,
-                *(getattr(self, key) for key in FIELDS))
+                *(getattr(self, key) for key in FIELDS), self.basket_id, self.basket_confirmed)
 
 
 @dataclass(frozen=True, slots=True)

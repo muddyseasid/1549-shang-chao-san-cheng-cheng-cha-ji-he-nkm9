@@ -16,6 +16,7 @@ AI/ML · 传统ML · 中型
 | M6 | 秤台分组 | 差异定位和外推审查 | `src/weighttally/store_mix/service.py` | `tests/test_store_mix.py` |
 | M7 | 复秤分派 | 硬规则与额度分配 | `src/weighttally/bench_reweigh/service.py` | `tests/test_bench_reweigh.py` |
 | M8 | 称差结算 | 单据及额度证据 | `src/weighttally/weigh_journal/service.py` | `tests/test_weigh_journal.py` |
+| M9 | 实称篮凭证 | 整篮同窗、同篮合查与重排 | `src/weighttally/basket_dispatch/` | `tests/test_basket_integrity.py`、`tests/test_basket_planner.py`、`tests/test_basket_workflow.py` |
 
 ## 深度登记
 
@@ -30,3 +31,7 @@ AI/ML · 传统ML · 中型
 | TRAP-44 | 校准样本不足 | 分派前转人工判读并保留原因 | `src/weighttally/basket_backtest/service.py` | `tests/test_basket_backtest.py::test_empty_calibration_requires_review` |
 | TRAP-53 | 单条推断与混批 | 复用冻结参数，各条估计完全一致 | `src/weighttally/tare_deviation/service.py` | `tests/test_tare_deviation.py::test_input_batch_invariance` |
 | TRAP-54 | 特征版本与模型不配对 | 拒绝继续推断并要求重拟合 | `src/weighttally/tare_deviation/service.py` | `tests/test_tare_deviation.py::test_mismatched_model_input_version_fails` |
+| TRAP-61 | 同实称篮跨窗标签泄漏 | 整篮历史签隔离，换序结论一致 | `src/weighttally/basket_dispatch/integrity.py` | `tests/test_basket_integrity.py::test_basket_split_across_history_windows_is_fully_pulled` |
+| TRAP-62 | 暂停票/未确认篮搭单 | 暂停票冻结；未确认只独立单查不共用实绩 | `src/weighttally/basket_dispatch/planner.py` | `tests/test_basket_planner.py::test_paused_ticket_never_joins_an_order` |
+| TRAP-63 | 剩一工位的合查与独篮竞争 | 独篮高风险先于合查单 | `src/weighttally/basket_dispatch/planner.py` | `tests/test_basket_planner.py::test_last_seat_prefers_solo_high_risk_over_joint_order` |
+| TRAP-64 | 重排吞掉已开工位、重跑重复占位 | 已开工位锁定；凭证内容寻址幂等 | `src/weighttally/basket_dispatch/planner.py` | `tests/test_basket_planner.py::test_reorder_keeps_started_work_orders_intact` |

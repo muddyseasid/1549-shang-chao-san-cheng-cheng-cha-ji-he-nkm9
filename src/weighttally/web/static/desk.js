@@ -73,10 +73,24 @@ function showTables(target, records, options={}) {
     for (const group of groups.values()) target.append(rowsTable(group,Object.keys(group[0]),options));
 }
 
+function renderBasketCard(card, ticket) {
+    const voucher = ledger.basket_voucher;
+    if (!voucher) return;
+    const line = voucher.tickets.find(item => item['单号'] === ticket.key);
+    if (!line || line['实称篮'] === '—') return;
+    card.append(node('h3','实称篮复秤','inner-heading'));
+    const fields = node('dl',undefined,'record-fields');
+    [['实称篮',line['实称篮']],['篮证已确认',line['篮证已确认']],['校准风险',line['校准风险']],
+     ['是否过线',line['是否过线']],['复秤归属单',line['复秤归属单']],['合查同篮',line['合查同篮']],
+     ['工位余量',line['工位余量']]].forEach(([name,value]) => fields.append(node('dt',name),node('dd',value)));
+    card.append(fields);
+}
+
 function renderMeasurements(card, row) {
     const labels = ledger.measures;
     const snapshot = node('dl',undefined,'record-fields');
     for (const [key,value] of Object.entries(row.measurements)) {
+        if (!(key in labels)) continue;
         snapshot.append(node('dt',labels[key][0]),node('dd',row.unmeasured.includes(key) ? `未报，拟合补值 ${valueOf(value)} ${labels[key][1]}` : `${valueOf(value)} ${labels[key][1]}`));
     }
     card.append(node('h3','单据量测','inner-heading'),snapshot);
@@ -115,6 +129,7 @@ function showDetail() {
             showTables(card,fieldNotes);
         }
         renderMeasurements(card,currentItem);
+        renderBasketCard(card,currentItem);
         return;
     }
     const panel = ledger.sections[focus];

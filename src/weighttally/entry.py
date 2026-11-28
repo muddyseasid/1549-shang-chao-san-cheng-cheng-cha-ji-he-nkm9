@@ -46,7 +46,7 @@ def overview():
 def run_case():
     try:
         posted = request.get_json()
-        if not isinstance(posted, dict) or posted.keys() - {'capacity', 'strategy', 'records', 'as_of'}:
+        if not isinstance(posted, dict) or posted.keys() - {'capacity', 'strategy', 'records', 'as_of', 'started_keys'}:
             raise ValueError('请求字段无效')
         mode = posted.get('strategy', 'balanced')
         capacity, strategy = validate_parameters(posted.get('capacity', 12), mode)
@@ -57,7 +57,10 @@ def run_case():
         as_of = posted.get('as_of', 96)
         if type(as_of) is not int or not 91 <= as_of <= 3650:
             raise ValueError('截止日须在第 91 日后')
-        return jsonify(execute(posted['records'], capacity, strategy, as_of=as_of))
+        started_keys = posted.get('started_keys', ())
+        if not isinstance(started_keys, (list, tuple)) or not all(isinstance(k, str) for k in started_keys):
+            raise ValueError('已开工位须为单号字符串数组')
+        return jsonify(execute(posted['records'], capacity, strategy, as_of=as_of, started_keys=tuple(started_keys)))
     except (BadRequest, UnsupportedMediaType):
         return jsonify(code='INVALID_JSON', message='请提交 JSON 对象'), 400
     except ValueError as issue:
